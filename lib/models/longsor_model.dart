@@ -59,20 +59,15 @@ class ZonaRawanModel {
 
   factory ZonaRawanModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
-    final rawPolygon = data['polygon'] as List<dynamic>? ?? [];
-    final polygonPoints = rawPolygon.map((point) {
-      final p = point as Map<String, dynamic>;
-      return {
-        'lat': (p['lat'] as num).toDouble(),
-        'lng': (p['lng'] as num).toDouble(),
-      };
-    }).toList();
+    final GeoPoint geo = data['polygon'];
 
     return ZonaRawanModel(
       id: doc.id,
       namaZona: data['nama_zona'] ?? '',
       tingkatResiko: data['tingkat_resiko'] ?? '',
-      polygon: polygonPoints,
+      polygon: [
+        {'lat': geo.latitude, 'lng': geo.longitude}
+      ],
     );
   }
 }

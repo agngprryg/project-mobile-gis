@@ -40,8 +40,8 @@ class AppConstants {
   ];
 
   // App Theme Colors
-  static const Color primaryGreen = Color(0xFF1B5E20);
-  static const Color accentOrange = Color(0xFFFF6F00);
+  static const Color primaryGreen = Color(0xFF53005B);
+  static const Color accentOrange = Color(0xFFFDB026);
   static const Color backgroundLight = Color(0xFFF1F8E9);
 
   // Notifikasi radius (meter)
