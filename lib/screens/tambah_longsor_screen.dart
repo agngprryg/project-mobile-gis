@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import 'package:latlong2/latlong.dart'; // GANTI: import latlong2
 import '../services/firebase_service.dart';
 import '../services/location_service.dart';
 import '../utils/constants.dart';

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';  // GANTI
-import 'package:latlong2/latlong.dart';          // GANTI
+import 'package:flutter_map/flutter_map.dart'; // GANTI
 import 'package:provider/provider.dart';
 import '../services/firebase_service.dart';
 import '../services/location_service.dart';
@@ -145,8 +144,7 @@ class _MapScreenState extends State<MapScreen> {
                       ),
 
                       // Layer 2: Polygon zona rawan (GANTI: bukan Set, pakai PolygonLayer)
-                      if (_showZonaRawan)
-                        PolygonLayer(polygons: zonaPolygons),
+                      if (_showZonaRawan) PolygonLayer(polygons: zonaPolygons),
 
                       // Layer 3: Marker longsor (GANTI: bukan Set, pakai MarkerLayer)
                       MarkerLayer(markers: markers),
@@ -187,11 +185,9 @@ class _MapScreenState extends State<MapScreen> {
                           decoration: const InputDecoration(
                             hintText: 'Cari lokasi...',
                             hintStyle: TextStyle(fontSize: 14),
-                            prefixIcon:
-                                Icon(Icons.search, color: Colors.grey),
+                            prefixIcon: Icon(Icons.search, color: Colors.grey),
                             border: InputBorder.none,
-                            contentPadding:
-                                EdgeInsets.symmetric(vertical: 13),
+                            contentPadding: EdgeInsets.symmetric(vertical: 13),
                           ),
                           onSubmitted: (value) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -231,12 +227,9 @@ class _MapScreenState extends State<MapScreen> {
             child: Column(
               children: [
                 _floatButton(
-                  icon: _showZonaRawan
-                      ? Icons.layers
-                      : Icons.layers_outlined,
+                  icon: _showZonaRawan ? Icons.layers : Icons.layers_outlined,
                   tooltip: 'Zona Rawan',
-                  onTap: () =>
-                      setState(() => _showZonaRawan = !_showZonaRawan),
+                  onTap: () => setState(() => _showZonaRawan = !_showZonaRawan),
                   active: _showZonaRawan,
                 ),
                 const SizedBox(height: 8),
@@ -263,15 +256,13 @@ class _MapScreenState extends State<MapScreen> {
         onPressed: () {
           Navigator.push(
             context,
-            MaterialPageRoute(
-                builder: (_) => const TambahLongsorScreen()),
+            MaterialPageRoute(builder: (_) => const TambahLongsorScreen()),
           );
         },
         backgroundColor: AppConstants.primaryGreen,
         icon: const Icon(Icons.add_location_alt, color: Colors.white),
         label: const Text('Tambah Longsor',
-            style: TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold)),
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
@@ -301,9 +292,7 @@ class _MapScreenState extends State<MapScreen> {
             ],
           ),
           child: Icon(icon,
-              color: active
-                  ? Colors.white
-                  : AppConstants.primaryGreen,
+              color: active ? Colors.white : AppConstants.primaryGreen,
               size: 22),
         ),
       ),

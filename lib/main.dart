@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+
 import 'package:firebase_core/firebase_core.dart';
+
 import 'package:provider/provider.dart';
+
 import 'firebase_options.dart';   
+
 import 'screens/splash_screen.dart';
 import 'services/firebase_service.dart';
 import 'services/location_service.dart';
