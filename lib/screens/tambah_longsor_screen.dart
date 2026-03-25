@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart'; // GANTI: import latlong2
 import '../services/firebase_service.dart';
 import '../services/location_service.dart';
 import '../utils/constants.dart';
+import 'package:flutter/foundation.dart';
 
 class TambahLongsorScreen extends StatefulWidget {
   const TambahLongsorScreen({super.key});
@@ -21,7 +22,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
   final _lngController = TextEditingController();
 
   String _selectedStatus = AppConstants.statusOptions.first;
-  File? _fotoFile;
+  XFile? _fotoFile;
   bool _isLoading = false;
 
   @override
@@ -40,7 +41,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
       imageQuality: 80,
     );
     if (picked != null) {
-      setState(() => _fotoFile = File(picked.path));
+      setState(() => _fotoFile = picked);
     }
   }
 
@@ -120,8 +121,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
       backgroundColor: AppConstants.backgroundLight,
       appBar: AppBar(
         title: const Text('Tambah Titik Longsor',
-            style: TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold)),
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         backgroundColor: AppConstants.primaryGreen,
         iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
@@ -148,9 +148,11 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
                   child: _fotoFile != null
                       ? ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child:
-                              Image.file(_fotoFile!, fit: BoxFit.cover),
-                        )
+                          child: kIsWeb
+                              ? Image.network(_fotoFile!.path,
+                                  fit: BoxFit.cover)
+                              : Image.file(File(_fotoFile!.path),
+                                  fit: BoxFit.cover))
                       : Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -159,8 +161,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
                             const SizedBox(height: 8),
                             Text('Ketuk untuk pilih foto',
                                 style: TextStyle(
-                                    color: Colors.grey.shade500,
-                                    fontSize: 13)),
+                                    color: Colors.grey.shade500, fontSize: 13)),
                           ],
                         ),
                 ),
@@ -176,8 +177,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
                       label: 'Latitude',
                       hint: '-7.24...',
                       keyboardType: TextInputType.number,
-                      validator: (v) =>
-                          v!.isEmpty ? 'Wajib diisi' : null,
+                      validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -187,8 +187,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
                       label: 'Longitude',
                       hint: '109.20...',
                       keyboardType: TextInputType.number,
-                      validator: (v) =>
-                          v!.isEmpty ? 'Wajib diisi' : null,
+                      validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
                     ),
                   ),
                 ],
@@ -199,8 +198,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
                 icon: const Icon(Icons.my_location,
                     color: AppConstants.primaryGreen, size: 18),
                 label: const Text('Gunakan lokasi saya',
-                    style:
-                        TextStyle(color: AppConstants.primaryGreen)),
+                    style: TextStyle(color: AppConstants.primaryGreen)),
               ),
               const SizedBox(height: 16),
               _SectionTitle(title: 'Status Longsor'),
@@ -217,11 +215,10 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
                     value: _selectedStatus,
                     isExpanded: true,
                     items: AppConstants.statusOptions
-                        .map((s) => DropdownMenuItem(
-                            value: s, child: Text(s)))
+                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                         .toList(),
-                    onChanged: (v) => setState(
-                        () => _selectedStatus = v ?? _selectedStatus),
+                    onChanged: (v) =>
+                        setState(() => _selectedStatus = v ?? _selectedStatus),
                   ),
                 ),
               ),
@@ -237,15 +234,12 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide:
-                          BorderSide(color: Colors.grey.shade300)),
+                      borderSide: BorderSide(color: Colors.grey.shade300)),
                   enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide:
-                          BorderSide(color: Colors.grey.shade300)),
+                      borderSide: BorderSide(color: Colors.grey.shade300)),
                 ),
-                validator: (v) =>
-                    v!.isEmpty ? 'Deskripsi wajib diisi' : null,
+                validator: (v) => v!.isEmpty ? 'Deskripsi wajib diisi' : null,
               ),
               const SizedBox(height: 28),
               SizedBox(
@@ -259,8 +253,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
                         borderRadius: BorderRadius.circular(12)),
                   ),
                   child: _isLoading
-                      ? const CircularProgressIndicator(
-                          color: Colors.white)
+                      ? const CircularProgressIndicator(color: Colors.white)
                       : const Text('Simpan Titik Longsor',
                           style: TextStyle(
                               color: Colors.white,
@@ -279,8 +272,7 @@ class _TambahLongsorScreenState extends State<TambahLongsorScreen> {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
-          borderRadius:
-              BorderRadius.vertical(top: Radius.circular(16))),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (_) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
