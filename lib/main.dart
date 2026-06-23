@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
-
 import 'package:firebase_core/firebase_core.dart';
-
 import 'package:provider/provider.dart';
-
-import 'firebase_options.dart';   
-
-import 'screens/splash_screen.dart';
+import 'firebase_options.dart';
+import 'screens/auth_wrapper.dart'; // BARU: route guard
 import 'services/firebase_service.dart';
 import 'services/location_service.dart';
+import 'services/auth_service.dart'; // BARU
+import 'services/notification_service.dart'; // BARU
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:intl/intl.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +25,8 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => AuthService()), // BARU
+        ChangeNotifierProvider(create: (_) => NotificationService()), // BARU
         ChangeNotifierProvider(create: (_) => FirebaseService()),
         ChangeNotifierProvider(create: (_) => LocationService()),
       ],
@@ -43,7 +42,9 @@ class MyApp extends StatelessWidget {
           useMaterial3: true,
           fontFamily: 'Roboto',
         ),
-        home: const SplashScreen(),
+        // BARU: AuthWrapper menggantikan SplashScreen sebagai home
+        // AuthWrapper otomatis redirect ke Login atau Map
+        home: const AuthWrapper(),
       ),
     );
   }

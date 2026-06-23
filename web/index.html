@@ -34,5 +34,26 @@
   </head>
   <body>
     <script src="flutter_bootstrap.js" async></script>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+      import {
+        getMessaging,
+        getToken,
+        onMessage,
+      } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging.js";
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyDplbqFAdOHr2sAbPxXbeeDErUw1fkgtps",
+        authDomain: "project-mobile-gis.firebaseapp.com",
+        projectId: "project-mobile-gis",
+        storageBucket: "project-mobile-gis.firebasestorage.app",
+        messagingSenderId: "298634036982",
+        appId: "1:298634036982:web:56c175e5da735c2eadced7",
+      };
+
+      const app = initializeApp(firebaseConfig);
+      const messaging = getMessaging(app);
+    </script>
   </body>
 </html>

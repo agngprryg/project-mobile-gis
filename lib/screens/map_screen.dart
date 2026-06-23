@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart'; // GANTI
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../services/firebase_service.dart';
 import '../services/location_service.dart';
+import '../services/auth_service.dart';
+import '../services/notification_service.dart';
+import '../services/geocoding_service.dart'; // ← TAMBAH import ini
 import '../models/longsor_model.dart';
 import '../widgets/map_marker.dart';
 import '../utils/constants.dart';
 import 'detail_longsor_screen.dart';
 import 'tambah_longsor_screen.dart';
+import 'notification_screen.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -17,34 +22,74 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
-  // GANTI: MapController dari flutter_map (bukan GoogleMapController)
   final MapController _mapController = MapController();
-
   bool _showZonaRawan = false;
   bool _showStatistik = false;
   final TextEditingController _searchController = TextEditingController();
+
+  // ← TAMBAH: state untuk search
+  List<SearchResult> _searchResults = [];
+  bool _isSearching = false;
+
+  int _prevLongsorCount = 0;
+  bool _firstLoad = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<FirebaseService>().fetchZonaRawan();
+      context.read<NotificationService>().init();
     });
   }
 
   @override
   void dispose() {
     _searchController.dispose();
-    _mapController.dispose(); // GANTI: dispose MapController
+    _mapController.dispose();
     super.dispose();
+  }
+
+  // ← TAMBAH: fungsi geocoding
+  Future<void> _searchLocation(String query) async {
+    if (query.trim().isEmpty) return;
+
+    setState(() => _isSearching = true);
+
+    try {
+      final results = await GeocodingService.searchLocation(query);
+
+      if (!mounted) return;
+
+      if (results.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Lokasi tidak ditemukan'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      } else if (results.length == 1) {
+        _moveToLocation(results.first);
+      } else {
+        setState(() => _searchResults = results);
+      }
+    } finally {
+      if (mounted) setState(() => _isSearching = false);
+    }
+  }
+
+  // ← TAMBAH: fungsi pindah ke lokasi
+  void _moveToLocation(SearchResult result) {
+    _mapController.move(result.position, 14.0);
+    setState(() => _searchResults = []);
+    _searchController.clear();
+    FocusScope.of(context).unfocus();
   }
 
   void _onMarkerTap(LongsorModel longsor) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => DetailLongsorScreen(longsor: longsor),
-      ),
+      MaterialPageRoute(builder: (_) => DetailLongsorScreen(longsor: longsor)),
     );
   }
 
@@ -53,22 +98,21 @@ class _MapScreenState extends State<MapScreen> {
     await locService.getCurrentLocation();
 
     if (locService.currentLatLng != null) {
-      // GANTI: animateCamera → _mapController.move
       _mapController.move(locService.currentLatLng!, 15.0);
       _cekNotifikasiZonaRawan(locService);
-    } else if (locService.errorMessage.isNotEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(locService.errorMessage),
-              backgroundColor: Colors.red),
-        );
-      }
+    } else if (locService.errorMessage.isNotEmpty && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(locService.errorMessage),
+            backgroundColor: Colors.red),
+      );
     }
   }
 
   void _cekNotifikasiZonaRawan(LocationService locService) {
     final zonaList = context.read<FirebaseService>().zonaRawanList;
+    final notifService = context.read<NotificationService>();
+
     for (final zona in zonaList) {
       if (zona.polygon.isNotEmpty) {
         final centroid = zona.polygon.first;
@@ -86,38 +130,82 @@ class _MapScreenState extends State<MapScreen> {
               duration: const Duration(seconds: 5),
             ),
           );
+          notifService.notifZonaRawan(zona.namaZona, zona.tingkatResiko);
           break;
         }
       }
     }
   }
 
+  void _cekLongsorBaru(
+      List<LongsorModel> list, NotificationService notifService) {
+    if (_firstLoad) {
+      _prevLongsorCount = list.length;
+      _firstLoad = false;
+      return;
+    }
+    if (list.length > _prevLongsorCount) {
+      final longsorBaru = list.first;
+      notifService.notifLongsorBaru(longsorBaru.deskripsi, longsorBaru.status);
+    }
+    _prevLongsorCount = list.length;
+  }
+
+  Future<void> _logout() async {
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar'),
+        content: const Text('Yakin ingin keluar dari aplikasi?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Keluar', style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+    if (konfirmasi == true && mounted) {
+      await context.read<AuthService>().logout();
+    }
+  }
+
+  List<LongsorModel> _filterLongsor(List<LongsorModel> list) {
+    if (_showZonaRawan) {
+      return list
+          .where((l) => l.status == 'Aktif' || l.status == 'Pantau')
+          .toList();
+    }
+    return list;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final user = context.read<AuthService>().currentUser;
+
     return Scaffold(
       body: Stack(
         children: [
-          // ─────────────────────────────────────────────
-          // GANTI: GoogleMap → FlutterMap
-          // ─────────────────────────────────────────────
-          Consumer2<FirebaseService, LocationService>(
-            builder: (context, firebaseService, locationService, _) {
+          Consumer3<FirebaseService, LocationService, NotificationService>(
+            builder:
+                (context, firebaseService, locationService, notifService, _) {
               return StreamBuilder<List<LongsorModel>>(
                 stream: firebaseService.streamLongsor(),
                 builder: (context, snapshot) {
                   final longsorList = snapshot.data ?? [];
+                  _cekLongsorBaru(longsorList, notifService);
 
+                  final filteredList = _filterLongsor(longsorList);
                   final markers = MapMarkerHelper.buildMarkers(
-                    longsorList: longsorList,
+                    longsorList: filteredList,
                     onTap: _onMarkerTap,
                   );
 
-                  // Marker posisi user
                   if (locationService.currentLatLng != null) {
-                    markers.add(
-                      MapMarkerHelper.buildUserMarker(
-                          locationService.currentLatLng!),
-                    );
+                    markers.add(MapMarkerHelper.buildUserMarker(
+                        locationService.currentLatLng!));
                   }
 
                   final zonaPolygons = _showZonaRawan
@@ -128,25 +216,17 @@ class _MapScreenState extends State<MapScreen> {
                   return FlutterMap(
                     mapController: _mapController,
                     options: MapOptions(
-                      // GANTI: initialCameraPosition → initialCenter + initialZoom
                       initialCenter: AppConstants.pusatSlamet,
                       initialZoom: AppConstants.defaultZoom,
                       minZoom: 8,
                       maxZoom: 18,
                     ),
                     children: [
-                      // Layer 1: Tile OSM (GANTI: tidak ada di GoogleMap)
                       TileLayer(
                         urlTemplate: AppConstants.osmTileUrl,
                         userAgentPackageName: 'com.example.longsor_app',
-                        // Opsional: gunakan OpenTopoMap untuk kontur topografi:
-                        // urlTemplate: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png'
                       ),
-
-                      // Layer 2: Polygon zona rawan (GANTI: bukan Set, pakai PolygonLayer)
                       if (_showZonaRawan) PolygonLayer(polygons: zonaPolygons),
-
-                      // Layer 3: Marker longsor (GANTI: bukan Set, pakai MarkerLayer)
                       MarkerLayer(markers: markers),
                     ],
                   );
@@ -155,7 +235,7 @@ class _MapScreenState extends State<MapScreen> {
             },
           ),
 
-          // App Bar Custom — tidak berubah
+          // App Bar Custom
           Positioned(
             top: 0,
             left: 0,
@@ -164,14 +244,160 @@ class _MapScreenState extends State<MapScreen> {
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
+                child: Column(
+                  // ← UBAH: Row → Column agar dropdown bisa muncul di bawah
                   children: [
-                    Expanded(
-                      child: Container(
-                        height: 46,
+                    Row(
+                      children: [
+                        // ← UPDATE: Search bar dengan loading & clear button
+                        Expanded(
+                          child: Container(
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(24),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.12),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: TextField(
+                              controller: _searchController,
+                              decoration: InputDecoration(
+                                hintText: 'Cari lokasi...',
+                                hintStyle: const TextStyle(fontSize: 14),
+                                prefixIcon: const Icon(Icons.search,
+                                    color: Colors.grey),
+                                // ← TAMBAH: loading indicator / tombol clear
+                                suffixIcon: _isSearching
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(12),
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppConstants.primaryGreen,
+                                        ),
+                                      )
+                                    : _searchController.text.isNotEmpty
+                                        ? IconButton(
+                                            icon: const Icon(Icons.clear,
+                                                color: Colors.grey, size: 18),
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              setState(
+                                                  () => _searchResults = []);
+                                            },
+                                          )
+                                        : null,
+                                border: InputBorder.none,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(vertical: 13),
+                              ),
+                              onChanged: (_) =>
+                                  setState(() {}), // update suffixIcon
+                              onSubmitted:
+                                  _searchLocation, // ← UBAH: panggil geocoding
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+
+                        // Tombol notifikasi (tidak berubah)
+                        Consumer<NotificationService>(
+                          builder: (ctx, notifService, _) => Stack(
+                            children: [
+                              _floatButton(
+                                icon: Icons.notifications_outlined,
+                                tooltip: 'Notifikasi',
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) =>
+                                          const NotificationScreen()),
+                                ),
+                              ),
+                              if (notifService.jumlahBelumDibaca > 0)
+                                Positioned(
+                                  right: 0,
+                                  top: 0,
+                                  child: Container(
+                                    width: 16,
+                                    height: 16,
+                                    decoration: const BoxDecoration(
+                                        color: Colors.red,
+                                        shape: BoxShape.circle),
+                                    child: Center(
+                                      child: Text(
+                                        '${notifService.jumlahBelumDibaca}',
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+
+                        // Tombol statistik (tidak berubah)
+                        _floatButton(
+                          icon: Icons.bar_chart,
+                          tooltip: 'Statistik',
+                          onTap: () =>
+                              setState(() => _showStatistik = !_showStatistik),
+                          active: _showStatistik,
+                        ),
+                        const SizedBox(width: 6),
+
+                        // Avatar + logout (tidak berubah)
+                        GestureDetector(
+                          onTap: () =>
+                              _showUserMenu(context, user?.displayName),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: AppConstants.primaryGreen,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                    color: Colors.black.withOpacity(0.15),
+                                    blurRadius: 6)
+                              ],
+                            ),
+                            child: Center(
+                              child: Text(
+                                _inisial(
+                                    user?.displayName ?? user?.email ?? '?'),
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // ← TAMBAH: Dropdown hasil pencarian
+                    if (_searchResults.isNotEmpty)
+                      Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        // Batasi lebar agar tidak menutupi tombol kanan
+                        width: MediaQuery.of(context).size.width -
+                            24 - // padding horizontal
+                            (44 + 8) - // notif button
+                            (44 + 6) - // statistik button
+                            (44 + 6), // avatar button
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withOpacity(0.12),
@@ -180,47 +406,48 @@ class _MapScreenState extends State<MapScreen> {
                             ),
                           ],
                         ),
-                        child: TextField(
-                          controller: _searchController,
-                          decoration: const InputDecoration(
-                            hintText: 'Cari lokasi...',
-                            hintStyle: TextStyle(fontSize: 14),
-                            prefixIcon: Icon(Icons.search, color: Colors.grey),
-                            border: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(vertical: 13),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            padding: EdgeInsets.zero,
+                            itemCount: _searchResults.length,
+                            separatorBuilder: (_, __) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final result = _searchResults[index];
+                              return ListTile(
+                                dense: true,
+                                leading: const Icon(Icons.location_on,
+                                    color: Colors.red, size: 20),
+                                title: Text(
+                                  result.displayName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                onTap: () => _moveToLocation(result),
+                              );
+                            },
                           ),
-                          onSubmitted: (value) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Mencari: $value')),
-                            );
-                          },
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    _floatButton(
-                      icon: Icons.bar_chart,
-                      tooltip: 'Statistik',
-                      onTap: () =>
-                          setState(() => _showStatistik = !_showStatistik),
-                      active: _showStatistik,
-                    ),
                   ],
                 ),
               ),
             ),
           ),
 
-          // Statistik Panel
+          // Statistik Panel (tidak berubah, hanya sesuaikan top offset)
           if (_showStatistik)
             Positioned(
-              top: 100,
+              top: 110,
               left: 12,
               right: 12,
               child: _StatistikPanel(),
             ),
 
-          // Kontrol kanan bawah
+          // Kontrol kanan bawah (tidak berubah)
           Positioned(
             bottom: 100,
             right: 12,
@@ -228,8 +455,23 @@ class _MapScreenState extends State<MapScreen> {
               children: [
                 _floatButton(
                   icon: _showZonaRawan ? Icons.layers : Icons.layers_outlined,
-                  tooltip: 'Zona Rawan',
-                  onTap: () => setState(() => _showZonaRawan = !_showZonaRawan),
+                  tooltip: 'Zona Rawanss',
+                  onTap: () {
+                    setState(() => _showZonaRawan = !_showZonaRawan);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          _showZonaRawan
+                              ? 'Mode zona rawan aktif — hanya menampilkan status Aktif & Pantau'
+                              : 'Menampilkan semua marker',
+                        ),
+                        duration: const Duration(seconds: 2),
+                        backgroundColor: _showZonaRawan
+                            ? Colors.deepOrange
+                            : AppConstants.primaryGreen,
+                      ),
+                    );
+                  },
                   active: _showZonaRawan,
                 ),
                 const SizedBox(height: 8),
@@ -242,7 +484,7 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
 
-          // Legenda bawah kiri
+          // Legenda (tidak berubah)
           Positioned(
             bottom: 100,
             left: 12,
@@ -250,15 +492,11 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ],
       ),
-
-      // FAB tambah longsor — tidak berubah
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const TambahLongsorScreen()),
-          );
-        },
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const TambahLongsorScreen()),
+        ),
         backgroundColor: AppConstants.primaryGreen,
         icon: const Icon(Icons.add_location_alt, color: Colors.white),
         label: const Text('Tambah Longsor',
@@ -266,6 +504,80 @@ class _MapScreenState extends State<MapScreen> {
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
+  }
+
+  void _showUserMenu(BuildContext context, String? nama) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                        color: AppConstants.primaryGreen,
+                        shape: BoxShape.circle),
+                    child: Center(
+                      child: Text(
+                        _inisial(context
+                                .read<AuthService>()
+                                .currentUser
+                                ?.displayName ??
+                            '?'),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(nama ?? 'Pengguna',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 15)),
+                      Text(
+                        context.read<AuthService>().currentUser?.email ?? '',
+                        style:
+                            const TextStyle(color: Colors.grey, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.red),
+              title: const Text('Keluar', style: TextStyle(color: Colors.red)),
+              onTap: () {
+                Navigator.pop(context);
+                _logout();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _inisial(String nama) {
+    if (nama.isEmpty) return '?';
+    final parts = nama.trim().split(' ');
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return nama[0].toUpperCase();
   }
 
   Widget _floatButton({
@@ -300,7 +612,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 }
 
-// Legenda — tidak berubah
+// _Legenda dan _StatistikPanel tidak berubah sama sekali
 class _Legenda extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -332,7 +644,6 @@ class _Legenda extends StatelessWidget {
   }
 }
 
-// Statistik Panel — tidak berubah
 class _StatistikPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -346,7 +657,6 @@ class _StatistikPanel extends StatelessWidget {
             for (var item in list) {
               stats[item.status] = (stats[item.status] ?? 0) + 1;
             }
-
             return Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
