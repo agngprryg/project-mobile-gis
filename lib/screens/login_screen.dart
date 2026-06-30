@@ -151,7 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: TextButton(
                             onPressed: _resetPassword,
                             child: const Text(
-                              'Lupa passowrd',
+                              'Lupa Password',
                               style: TextStyle(
                                   color: AppConstants.primaryGreen,
                                   fontSize: 13),

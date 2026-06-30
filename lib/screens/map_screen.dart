@@ -614,6 +614,14 @@ class _MapScreenState extends State<MapScreen> {
 
 // _Legenda dan _StatistikPanel tidak berubah sama sekali
 class _Legenda extends StatelessWidget {
+  // Deskripsi singkat untuk tiap status — biar user paham artinya
+  static const Map<String, String> statusDeskripsi = {
+    'Aktif': 'Sedang terjadi/bergerak',
+    'Tidak Aktif': 'Pernah terjadi, sudah berhenti',
+    'Pantau': 'Berpotensi, perlu diawasi',
+    'Aman': 'Sudah ditangani/aman',
+  };
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -627,18 +635,50 @@ class _Legenda extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: AppConstants.statusColor.entries.map((e) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              children: [
-                Icon(Icons.location_on, color: e.value, size: 16),
-                const SizedBox(width: 4),
-                Text(e.key, style: const TextStyle(fontSize: 11)),
-              ],
-            ),
-          );
-        }).toList(),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Judul kecil legenda
+          const Text(
+            'Status Longsor',
+            style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey),
+          ),
+          const SizedBox(height: 4),
+
+          // List status + deskripsi
+          ...AppConstants.statusColor.entries.map((e) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(Icons.location_on, color: e.value, size: 14),
+                  ),
+                  const SizedBox(width: 4),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        e.key,
+                        style: const TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        statusDeskripsi[e.key] ?? '',
+                        style: const TextStyle(
+                            fontSize: 9, color: Colors.grey),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
