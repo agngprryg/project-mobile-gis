@@ -6,6 +6,7 @@ class AuthService extends ChangeNotifier {
 
   User? get currentUser => _auth.currentUser;
   bool get isLoggedIn => _auth.currentUser != null;
+  bool get isEmailVerified => _auth.currentUser?.emailVerified ?? false;
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
@@ -18,6 +19,7 @@ class AuthService extends ChangeNotifier {
       final credential = await _auth.createUserWithEmailAndPassword(
           email: email.trim(), password: password);
       await credential.user?.updateDisplayName(nama.trim());
+      await credential.user?.sendEmailVerification();
       notifyListeners();
       return null;
     } on FirebaseAuthException catch (e) {
@@ -32,13 +34,40 @@ class AuthService extends ChangeNotifier {
     required String password,
   }) async {
     try {
-      await _auth.signInWithEmailAndPassword(
+      final credential = await _auth.signInWithEmailAndPassword(
           email: email.trim(), password: password);
+
+      // Refresh data user biar status verifikasi terkini
+      await credential.user?.reload();
+
+      if (_auth.currentUser != null && !_auth.currentUser!.emailVerified) {
+        return 'EMAIL_NOT_VERIFIED';
+      }
+
       return null;
     } on FirebaseAuthException catch (e) {
       return _pesanError(e.code);
     } catch (e) {
       return 'Terjadi kesalahan nih di login, coba lagi ya';
+    }
+  }
+
+  // Cek ulang status verifikasi email (reload dari server dulu)
+  Future<bool> cekStatusVerifikasi() async {
+    await _auth.currentUser?.reload();
+    notifyListeners();
+    return _auth.currentUser?.emailVerified ?? false;
+  }
+
+  // Kirim ulang email verifikasi
+  Future<String?> kirimUlangVerifikasi() async {
+    try {
+      await _auth.currentUser?.sendEmailVerification();
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _pesanError(e.code);
+    } catch (e) {
+      return 'Gagal mengirim email verifikasi, coba lagi ya';
     }
   }
 
