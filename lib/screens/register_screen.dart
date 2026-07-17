@@ -42,18 +42,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _isLoading = false);
 
-    if (mounted) {
-  if (error != null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error), backgroundColor: Colors.red),
-    );
-  } else {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const EmailVerificationScreen()),
-    );
-  }
-}
+    if (error != null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error), backgroundColor: Colors.red),
+        );
+      }
+    } else {
+      if (mounted) {
+        // Kirim email & password ke EmailVerificationScreen
+        // agar bisa login sementara untuk cek status verifikasi
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(
+            builder: (_) => EmailVerificationScreen(
+              email: _emailCtrl.text.trim(),
+              password: _passCtrl.text,
+            ),
+          ),
+          (route) => false,
+        );
+      }
+    }
   }
 
   @override
@@ -92,7 +102,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       label: 'Nama Lengkap',
                       hint: 'Masukkan nama lengkap',
                       icon: Icons.person_outline,
-                      validator: (v) => v!.isEmpty ? 'Nama wajib diisi' : null,
+                      validator: (v) =>
+                          v!.isEmpty ? 'Nama wajib diisi' : null,
                     ),
                     const SizedBox(height: 14),
                     _buildField(
@@ -103,7 +114,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       keyboardType: TextInputType.emailAddress,
                       validator: (v) {
                         if (v!.isEmpty) return 'Email wajib diisi';
-                        if (!v.contains('@')) return 'Format email tidak valid';
+                        if (!v.contains('@'))
+                          return 'Format email tidak valid';
                         return null;
                       },
                     ),
@@ -138,13 +150,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         icon: Icon(_obscureKonfirmasi
                             ? Icons.visibility_off
                             : Icons.visibility),
-                        onPressed: () => setState(
-                            () => _obscureKonfirmasi = !_obscureKonfirmasi),
+                        onPressed: () => setState(() =>
+                            _obscureKonfirmasi = !_obscureKonfirmasi),
                       ),
                       validator: (v) {
                         if (v!.isEmpty)
                           return 'Konfirmasi password wajib diisi';
-                        if (v != _passCtrl.text) return 'Password tidak cocok';
+                        if (v != _passCtrl.text)
+                          return 'Password tidak cocok';
                         return null;
                       },
                     ),
@@ -213,7 +226,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        prefixIcon: Icon(icon, color: AppConstants.primaryGreen, size: 20),
+        prefixIcon:
+            Icon(icon, color: AppConstants.primaryGreen, size: 20),
         suffixIcon: suffixIcon,
         filled: true,
         fillColor: Colors.white,
@@ -225,8 +239,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
             borderSide: BorderSide(color: Colors.grey.shade300)),
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide:
-                const BorderSide(color: AppConstants.primaryGreen, width: 1.5)),
+            borderSide: const BorderSide(
+                color: AppConstants.primaryGreen, width: 1.5)),
       ),
       validator: validator,
     );

@@ -3,9 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../utils/constants.dart';
+import 'login_screen.dart';
+import 'auth_wrapper.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
-  const EmailVerificationScreen({super.key});
+  // Terima email & password dari RegisterScreen
+  // karena dibutuhkan untuk login sementara saat cek verifikasi
+  final String email;
+  final String password;
+
+  const EmailVerificationScreen({
+    super.key,
+    required this.email,
+    required this.password,
+  });
 
   @override
   State<EmailVerificationScreen> createState() =>
@@ -22,8 +33,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   @override
   void initState() {
     super.initState();
-    // Cek status otomatis tiap 3 detik
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _checkStatus());
+    // Cek otomatis tiap 5 detik (tidak perlu terlalu sering)
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _checkStatus());
   }
 
   @override
@@ -37,22 +48,29 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     if (_isChecking) return;
     setState(() => _isChecking = true);
 
-    final verified = await context.read<AuthService>().cekStatusVerifikasi();
+    final verified = await context.read<AuthService>().cekStatusVerifikasi(
+          email: widget.email,
+          password: widget.password,
+        );
 
     if (!mounted) return;
     setState(() => _isChecking = false);
 
     if (verified) {
       _timer?.cancel();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Email berhasil diverifikasi!'),
-            backgroundColor: Colors.green),
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const AuthWrapper(),
+        ),
+        (route) => false,
       );
-      Navigator.pop(context); // kembali ke login
     } else if (manual) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Email belum diverifikasi. Coba cek folder spam.')),
+        const SnackBar(
+          content: Text('Email belum diverifikasi. Coba cek folder spam.'),
+          backgroundColor: Colors.orange,
+        ),
       );
     }
   }
@@ -61,7 +79,10 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     if (_resendCooldown > 0) return;
     setState(() => _isResending = true);
 
-    final error = await context.read<AuthService>().kirimUlangVerifikasi();
+    final error = await context.read<AuthService>().kirimUlangVerifikasi(
+          email: widget.email,
+          password: widget.password,
+        );
 
     if (!mounted) return;
     setState(() => _isResending = false);
@@ -93,7 +114,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: AppConstants.primaryGreen),
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: AppConstants.primaryGreen),
+          onPressed: () => Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const LoginScreen()),
+          ),
+        ),
       ),
       body: SafeArea(
         child: Padding(
@@ -101,19 +129,20 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.mark_email_unread_outlined,
+              const Icon(Icons.mark_email_unread_outlined,
                   size: 80, color: AppConstants.primaryGreen),
               const SizedBox(height: 24),
               const Text(
                 'Verifikasi Email Anda',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                style:
+                    TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Kami telah mengirimkan tautan verifikasi ke email Anda. '
-                'Silakan cek inbox (atau folder spam) dan klik tautan tersebut.',
-                style: TextStyle(color: Colors.grey, fontSize: 14),
+              Text(
+                'Kami telah mengirimkan tautan verifikasi ke ${widget.email}. '
+                'Silakan cek inbox (atau folder spam) lalu klik tautannya.',
+                style: const TextStyle(color: Colors.grey, fontSize: 14),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
@@ -121,7 +150,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _isChecking ? null : () => _checkStatus(manual: true),
+                  onPressed:
+                      _isChecking ? null : () => _checkStatus(manual: true),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppConstants.primaryGreen,
                     shape: RoundedRectangleBorder(
@@ -136,12 +166,15 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               ),
               const SizedBox(height: 12),
               TextButton(
-                onPressed: (_isResending || _resendCooldown > 0) ? null : _resendEmail,
+                onPressed: (_isResending || _resendCooldown > 0)
+                    ? null
+                    : _resendEmail,
                 child: Text(
                   _resendCooldown > 0
                       ? 'Kirim ulang dalam ${_resendCooldown}s'
                       : 'Kirim Ulang Email',
-                  style: const TextStyle(color: AppConstants.primaryGreen),
+                  style:
+                      const TextStyle(color: AppConstants.primaryGreen),
                 ),
               ),
             ],

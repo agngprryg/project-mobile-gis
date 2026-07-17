@@ -17,15 +17,18 @@ class AuthService extends ChangeNotifier {
   }) async {
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
-          email: email.trim(), password: password);
+        email: email.trim(),
+        password: password,
+      );
       await credential.user?.updateDisplayName(nama.trim());
       await credential.user?.sendEmailVerification();
+      await _auth.signOut();
       notifyListeners();
       return null;
     } on FirebaseAuthException catch (e) {
       return _pesanError(e.code);
     } catch (e) {
-      return 'terjadi kesalahan nih di register, coba lagi ya';
+      return 'Terjadi kesalahan. Coba lagi.';
     }
   }
 
@@ -35,39 +38,75 @@ class AuthService extends ChangeNotifier {
   }) async {
     try {
       final credential = await _auth.signInWithEmailAndPassword(
-          email: email.trim(), password: password);
+        email: email.trim(),
+        password: password,
+      );
 
-      // Refresh data user biar status verifikasi terkini
-      await credential.user?.reload();
-
-      if (_auth.currentUser != null && !_auth.currentUser!.emailVerified) {
-        return 'EMAIL_NOT_VERIFIED';
+      if (credential.user?.emailVerified == false) {
+        await _auth.signOut();
+        return 'Email belum diverifikasi. Cek inbox atau folder spam.';
       }
 
+      notifyListeners();
       return null;
     } on FirebaseAuthException catch (e) {
       return _pesanError(e.code);
-    } catch (e) {
-      return 'Terjadi kesalahan nih di login, coba lagi ya';
     }
   }
 
-  // Cek ulang status verifikasi email (reload dari server dulu)
-  Future<bool> cekStatusVerifikasi() async {
-    await _auth.currentUser?.reload();
-    notifyListeners();
-    return _auth.currentUser?.emailVerified ?? false;
+  /// Cek status verifikasi dengan cara login sementara,
+  /// reload user, cek emailVerified, lalu logout lagi.
+  /// Butuh email & password karena currentUser sudah null setelah signOut.
+  Future<bool> cekStatusVerifikasi({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      // Login sementara untuk bisa reload
+      final credential = await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+
+      // Reload dari server agar emailVerified ter-update
+      await credential.user?.reload();
+       // TAMBAH INI — lihat di console Chrome
+    debugPrint('=== CEK VERIFIKASI ===');
+    debugPrint('currentUser: ${_auth.currentUser?.email}');
+    debugPrint('emailVerified: ${_auth.currentUser?.emailVerified}');
+      final verified = _auth.currentUser?.emailVerified ?? false;
+
+      if (verified) {
+       
+        notifyListeners();
+        return true;
+      } else {
+        // Belum verified, logout lagi
+        await _auth.signOut();
+        return false;
+      }
+    } catch (e) {
+      return false;
+    }
   }
 
-  // Kirim ulang email verifikasi
-  Future<String?> kirimUlangVerifikasi() async {
+  Future<String?> kirimUlangVerifikasi({
+    required String email,
+    required String password,
+  }) async {
     try {
-      await _auth.currentUser?.sendEmailVerification();
+      // Perlu login dulu karena currentUser null
+      final credential = await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      await credential.user?.sendEmailVerification();
+      await _auth.signOut();
       return null;
     } on FirebaseAuthException catch (e) {
       return _pesanError(e.code);
     } catch (e) {
-      return 'Gagal mengirim email verifikasi, coba lagi ya';
+      return 'Gagal mengirim email. Coba lagi.';
     }
   }
 

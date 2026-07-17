@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../utils/constants.dart';
 import 'register_screen.dart';
+import 'email_verification_screen.dart'; // TAMBAH import ini
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -35,9 +36,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _isLoading = false);
 
-    debugPrint('nih value error nya biar ga penasaran: $error');
+    debugPrint('nilai error login: $error');
 
-    if (error != null && mounted) {
+    if (!mounted) return;
+
+    if (error == null) {
+      // Login sukses — AuthWrapper otomatis redirect ke MapScreen
+      return;
+    }
+
+    // TAMBAH: kalau error karena belum verifikasi, tawarkan ke halaman verifikasi
+    if (error.contains('belum diverifikasi')) {
+      _tawarkanVerifikasi();
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(error),
         backgroundColor: Colors.red,
@@ -45,10 +56,48 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  // TAMBAH: dialog tawaran ke halaman verifikasi
+  void _tawarkanVerifikasi() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Email Belum Diverifikasi'),
+        content: const Text(
+          'Akun ini belum diverifikasi. Mau lanjut ke halaman verifikasi email?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Nanti'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => EmailVerificationScreen(
+                    email: _emailctrl.text.trim(),
+                    password: _passctrl.text,
+                  ),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppConstants.primaryGreen,
+            ),
+            child: const Text('Ya, Verifikasi',
+                style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _resetPassword() async {
     if (_emailctrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text("isi email terlebih dahulu"),
+        content: Text('Isi email terlebih dahulu'),
         backgroundColor: Colors.orange,
       ));
       return;
@@ -57,10 +106,12 @@ class _LoginScreenState extends State<LoginScreen> {
     final error =
         await context.read<AuthService>().resetPassword(_emailctrl.text);
 
+    debugPrint('nilai error reset: $error'); // debug helper
+
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:
-            Text(error ?? "link reset password udah dikirim nih ke email kamu"),
+        content: Text(
+            error ?? 'Link reset password sudah dikirim ke email kamu'),
         backgroundColor: error != null ? Colors.red : Colors.green,
       ));
     }
@@ -69,14 +120,13 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-        backgroundColor: AppConstants.backgroundLight,
-        body: SafeArea(
-            child: SingleChildScrollView(
+      backgroundColor: AppConstants.backgroundLight,
+      body: SafeArea(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Haedar
               Center(
                 child: Container(
                   width: 80,
@@ -106,104 +156,106 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 36),
-
               Form(
-                  key: _formKey,
-                  child: Column(
-                    children: [
-                      _buildField(
-                          controller: _emailctrl,
-                          label: 'email',
-                          hint: "contoh@gmail.com",
-                          icon: Icons.email_outlined,
-                          keyboardType: TextInputType.emailAddress,
-                          validator: (v) {
-                            if (v!.isEmpty) return 'Email wajib diisi mas !';
-                            if (!v.contains("@"))
-                              return "Format email ga valid nih";
-                            return null;
-                          }),
-                      const SizedBox(
-                        height: 14,
+                key: _formKey,
+                child: Column(
+                  children: [
+                    _buildField(
+                      controller: _emailctrl,
+                      label: 'Email',
+                      hint: 'contoh@gmail.com',
+                      icon: Icons.email_outlined,
+                      keyboardType: TextInputType.emailAddress,
+                      validator: (v) {
+                        if (v!.isEmpty) return 'Email wajib diisi';
+                        if (!v.contains('@')) return 'Format email tidak valid';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    _buildField(
+                      controller: _passctrl,
+                      label: 'Password',
+                      hint: 'Minimal 6 karakter',
+                      icon: Icons.lock_outline,
+                      obsecure: _obscurePass,
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscurePass
+                            ? Icons.visibility_off
+                            : Icons.visibility),
+                        onPressed: () =>
+                            setState(() => _obscurePass = !_obscurePass),
                       ),
-                      _buildField(
-                        controller: _passctrl,
-                        label: "password",
-                        hint: "Minimal 6 Karakter",
-                        icon: Icons.lock_outline,
-                        obsecure: _obscurePass,
-                        suffixIcon: IconButton(
-                          icon: Icon(_obscurePass
-                              ? Icons.visibility_off
-                              : Icons.visibility),
-                          onPressed: () =>
-                              setState(() => _obscurePass = !_obscurePass),
-                        ),
-                        validator: (v) {
-                          if (v!.isEmpty) return 'Password wajib diisi';
-                          if (v.length < 6) return 'Minimal 6 karakter';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                            onPressed: _resetPassword,
-                            child: const Text(
-                              'Lupa Password',
-                              style: TextStyle(
-                                  color: AppConstants.primaryGreen,
-                                  fontSize: 13),
-                            )),
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton(
-                          onPressed: _isLoading ? null : _login,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConstants.primaryGreen,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: _isLoading
-                              ? const CircularProgressIndicator(
-                                  color: Colors.white, strokeWidth: 2)
-                              : const Text("Masuk",
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold)),
+                      validator: (v) {
+                        if (v!.isEmpty) return 'Password wajib diisi';
+                        if (v.length < 6) return 'Minimal 6 karakter';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _resetPassword,
+                        child: const Text(
+                          'Lupa Password?',
+                          style: TextStyle(
+                              color: AppConstants.primaryGreen, fontSize: 13),
                         ),
                       ),
-                      const SizedBox(
-                        height: 24,
-                      ),
-                      Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text('Belum punya akun? ',
-                                style: TextStyle(color: Colors.grey)),
-                            GestureDetector(
-                              onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                      builder: (_) => const RegisterScreen())),
-                              child: const Text(
-                                'Daftar Sekarang',
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _login,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppConstants.primaryGreen,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: _isLoading
+                            ? const CircularProgressIndicator(
+                                color: Colors.white, strokeWidth: 2)
+                            : const Text(
+                                'Masuk',
                                 style: TextStyle(
-                                    color: AppConstants.primaryGreen,
+                                    color: Colors.white,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.bold),
                               ),
-                            )
-                          ])
-                    ],
-                  ))
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text('Belum punya akun? ',
+                            style: TextStyle(color: Colors.grey)),
+                        GestureDetector(
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const RegisterScreen()),
+                          ),
+                          child: const Text(
+                            'Daftar Sekarang',
+                            style: TextStyle(
+                                color: AppConstants.primaryGreen,
+                                fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-        )));
+        ),
+      ),
+    );
   }
 
   Widget _buildField({
@@ -221,26 +273,23 @@ class _LoginScreenState extends State<LoginScreen> {
       keyboardType: keyboardType,
       obscureText: obsecure,
       decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          prefixIcon: Icon(
-            icon,
-            color: AppConstants.primaryGreen,
-            size: 20,
-          ),
-          suffixIcon: suffixIcon,
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: Colors.grey.shade300)),
-          enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: Colors.grey.shade300)),
-          focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
-                  color: AppConstants.primaryGreen, width: 1.5))),
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon, color: AppConstants.primaryGreen, size: 20),
+        suffixIcon: suffixIcon,
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: Colors.grey.shade300)),
+        enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: Colors.grey.shade300)),
+        focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(
+                color: AppConstants.primaryGreen, width: 1.5)),
+      ),
       validator: validator,
     );
   }
